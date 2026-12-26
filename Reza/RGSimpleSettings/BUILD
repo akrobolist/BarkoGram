@@ -27,6 +27,7 @@ swift_library(
     deps = [
         "//Reza/RGAppGroupIdentifier:RGAppGroupIdentifier",
         "//Reza/RGLogging:RGLogging",
+        "//Reza/RGStrings:RGStrings",
     ],
     visibility = [
         "//visibility:public",

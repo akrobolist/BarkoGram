@@ -180,7 +180,7 @@ private func getSharedDevideGraphicsContextSettings() -> DeviceGraphicsContextSe
             self.opaqueBitmapInfo = context.bitmapInfo
             if #available(iOS 10.0, *) {
                 if UIScreen.main.traitCollection.displayGamut == .P3 {
-                    self.colorSpace = CGColorSpace(name: CGColorSpace.displayP3) ?? context.colorSpace!
+                    self.colorSpace = context.colorSpace ?? CGColorSpaceCreateDeviceRGB()
                 } else {
                     self.colorSpace = context.colorSpace!
                 }
@@ -344,7 +344,7 @@ private final class DrawingContext {
             return nil
         }
         if self.hasGeneratedImage {
-            preconditionFailure()
+            return nil
         }
         self.hasGeneratedImage = true
 
@@ -839,7 +839,12 @@ private struct NotificationContent: CustomStringConvertible {
                         let emojiRange = NSRange(location: emoji.range.lowerBound, length: emoji.range.upperBound - emoji.range.lowerBound)
                         let substring = attributedString.attributedSubstring(from: emojiRange)
                         
-                        let glyph = try! Customoji.makeGlyph(from: image, description: substring.string, tileSizes: [40], cropToSquare: false)
+                        let glyph: UIImage
+                        do {
+                            glyph = try Customoji.makeGlyph(from: image, description: substring.string, tileSizes: [40], cropToSquare: false)
+                        } catch {
+                            continue
+                        }
                         let imageString = NSAttributedString(adaptiveImageGlyph: glyph, attributes: [:])
                         attributedString.replaceCharacters(in: emojiRange, with: "")
                         attributedString.insert(imageString, at: emojiRange.lowerBound)
@@ -909,9 +914,11 @@ private struct NotificationContent: CustomStringConvertible {
                 }
 
                 do {
-                    content = try content.updating(from: displayedIntent) as! UNMutableNotificationContent
-                } catch let e {
-                    print("Exception: \(e)")
+                    if let updatedContent = try content.updating(from: displayedIntent) as? UNMutableNotificationContent {
+                        content = updatedContent
+                    }
+                } catch {
+                    // Keep the content produced before the optional intent update.
                 }
             }
         }
@@ -1100,7 +1107,11 @@ private final class NotificationServiceHandler {
         } else {
             deviceSpecificEncryptionParameters = BuildConfig.deviceSpecificEncryptionParameters(rootPath, baseAppBundleId: baseAppBundleId)
         }
-        self.encryptionParameters = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: ValueBoxEncryptionParameters.Key(data: deviceSpecificEncryptionParameters.key)!, salt: ValueBoxEncryptionParameters.Salt(data: deviceSpecificEncryptionParameters.salt)!)
+        guard let encryptionKey = ValueBoxEncryptionParameters.Key(data: deviceSpecificEncryptionParameters.key),
+              let encryptionSalt = ValueBoxEncryptionParameters.Salt(data: deviceSpecificEncryptionParameters.salt) else {
+            return nil
+        }
+        self.encryptionParameters = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: encryptionKey, salt: encryptionSalt)
         
         // MARK: Regram — never block the extension queue on a metadata transaction.
         // Apply persisted logging settings with the account snapshot below.

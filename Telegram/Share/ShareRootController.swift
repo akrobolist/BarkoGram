@@ -18,7 +18,8 @@ class ShareRootController: UIViewController {
     }
     
     required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
+        super.init(coder: coder)
+        self.modalPresentationStyle = .fullScreen
     }
     
     // MARK: Regram — upstream just returns from `loadView` when it cannot reach the app's data,
@@ -48,7 +49,10 @@ class ShareRootController: UIViewController {
         super.loadView()
 
         if self.impl == nil {
-            let appBundleIdentifier = Bundle.main.bundleIdentifier!
+            guard let appBundleIdentifier = Bundle.main.bundleIdentifier else {
+                self.failWithUnavailableData()
+                return
+            }
             guard let lastDotRange = appBundleIdentifier.range(of: ".", options: [.backwards]) else {
                 self.failWithUnavailableData()
                 return
@@ -61,7 +65,10 @@ class ShareRootController: UIViewController {
             let languagesCategory = "ios"
             
             let appGroupName = rgAppGroupIdentifier()
-            try! PasscodeEnvironment.shared.configure(PasscodeConfiguration(appGroupIdentifier: appGroupName, processRole: .appExtension))
+            guard (try? PasscodeEnvironment.shared.configure(PasscodeConfiguration(appGroupIdentifier: appGroupName, processRole: .appExtension))) != nil else {
+                self.failWithUnavailableData()
+                return
+            }
             let maybeAppGroupUrl = rgDataContainerURL()
             
             guard let appGroupUrl = maybeAppGroupUrl else {
@@ -76,6 +83,12 @@ class ShareRootController: UIViewController {
             
             let appVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "unknown"
             
+            guard let encryptionKey = EngineValueBoxEncryptionParameters.Key(data: encryptionParameters.0),
+                  let encryptionSalt = EngineValueBoxEncryptionParameters.Salt(data: encryptionParameters.1) else {
+                self.failWithUnavailableData()
+                return
+            }
+
             self.impl = ShareRootControllerImpl(initializationData: ShareRootControllerInitializationData(appBundleId: baseAppBundleId, appBuildType: buildConfig.isAppStoreBuild ? .public : .internal, appGroupPath: appGroupUrl.path, apiId: buildConfig.apiId, apiHash: buildConfig.apiHash, languagesCategory: languagesCategory, encryptionParameters: encryptionParameters, appVersion: appVersion, bundleData: buildConfig.bundleData(withAppToken: nil, tokenType: nil, tokenEnvironment: nil, signatureDict: nil), useBetaFeatures: !buildConfig.isAppStoreBuild, makeTempContext: { accountManager, appLockContext, applicationBindings, InitialPresentationDataAndSettings, networkArguments in
                 return makeTempContext(
                     sharedContainerPath: appGroupUrl.path,
@@ -85,8 +98,8 @@ class ShareRootController: UIViewController {
                     appLockContext: appLockContext,
                     encryptionParameters: EngineValueBoxEncryptionParameters(
                         forceEncryptionIfNoSet: false,
-                        key: EngineValueBoxEncryptionParameters.Key(data: encryptionParameters.0)!,
-                        salt: EngineValueBoxEncryptionParameters.Salt(data: encryptionParameters.1)!
+                        key: encryptionKey,
+                        salt: encryptionSalt
                     ),
                     applicationBindings: applicationBindings,
                     initialPresentationDataAndSettings: InitialPresentationDataAndSettings,

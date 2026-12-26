@@ -194,7 +194,6 @@ empty_languages = [
     "nl",
     "pl",
     "pt",
-    "ru",
     "tr",
     "uk",
     "uz",
@@ -284,6 +283,7 @@ filegroup(
     name = "AppStringResources",
     srcs = [
         "Telegram-iOS/en.lproj/Localizable.strings",
+        "Telegram-iOS/ru.lproj/Localizable.strings",
         "//Reza/RGStrings:RGLocalizableStrings",
     ] + [
         "{}.lproj/Localizable.strings".format(language) for language in empty_languages
@@ -1918,7 +1918,7 @@ plist_fragment(
     <key>NSAppTransportSecurity</key>
     <dict>
         <key>NSAllowsArbitraryLoads</key>
-        <true/>
+        <false/>
     </dict>
     <key>NSCameraUsageDescription</key>
     <string>We need this so that you can take and share photos and videos.</string>

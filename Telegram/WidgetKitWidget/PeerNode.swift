@@ -62,7 +62,10 @@ private func avatarViewLettersImage(size: CGSize, peer: WidgetDataPeer?, letters
     // The app's gradient, computed when the widget read the peer (`makeWidgetDataPeer`).
     let colorsArray = avatarPlaceholderColors(gradientIndex: peer?.placeholderGradientIndex).map(\.cgColor) as NSArray
     var locations: [CGFloat] = [1.0, 0.0]
-    let gradient = CGGradient(colorsSpace: deviceColorSpace, colors: colorsArray, locations: &locations)!
+    guard let gradient = CGGradient(colorsSpace: deviceColorSpace, colors: colorsArray, locations: &locations) else {
+        UIGraphicsEndImageContext()
+        return nil
+    }
     
     context?.drawLinearGradient(gradient, start: CGPoint(), end: CGPoint(x: 0.0, y: size.height), options: CGGradientDrawingOptions())
     
@@ -111,13 +114,17 @@ private func generateTintedImage(image: UIImage?, color: UIColor, backgroundColo
         context.translateBy(x: imageRect.midX, y: imageRect.midY)
         context.scaleBy(x: 1.0, y: -1.0)
         context.translateBy(x: -imageRect.midX, y: -imageRect.midY)
-        context.clip(to: imageRect, mask: image.cgImage!)
+        guard let cgImage = image.cgImage else {
+            UIGraphicsEndImageContext()
+            return nil
+        }
+        context.clip(to: imageRect, mask: cgImage)
         context.setFillColor(color.cgColor)
         context.fill(imageRect)
         context.restoreGState()
     }
     
-    let tintedImage = UIGraphicsGetImageFromCurrentImageContext()!
+    let tintedImage = UIGraphicsGetImageFromCurrentImageContext()
     UIGraphicsEndImageContext()
     
     return tintedImage
@@ -137,7 +144,10 @@ private func savedMessagesImage(size: CGSize) -> UIImage? {
     
     let colorsArray = savedMessagesColors
     var locations: [CGFloat] = [1.0, 0.0]
-    let gradient = CGGradient(colorsSpace: deviceColorSpace, colors: colorsArray, locations: &locations)!
+    guard let gradient = CGGradient(colorsSpace: deviceColorSpace, colors: colorsArray, locations: &locations) else {
+        UIGraphicsEndImageContext()
+        return nil
+    }
     
     context?.drawLinearGradient(gradient, start: CGPoint(), end: CGPoint(x: 0.0, y: size.height), options: CGGradientDrawingOptions())
     
@@ -149,7 +159,9 @@ private func savedMessagesImage(size: CGSize) -> UIImage? {
     context?.translateBy(x: -size.width / 2.0, y: -size.height / 2.0)
     
     if let context = context, let icon = generateTintedImage(image: UIImage(named: "Widget/SavedMessages"), color: .white) {
-        context.draw(icon.cgImage!, in: CGRect(origin: CGPoint(x: floor((size.width - icon.size.width) / 2.0), y: floor((size.height - icon.size.height) / 2.0)), size: icon.size))
+        if let cgImage = icon.cgImage {
+            context.draw(cgImage, in: CGRect(origin: CGPoint(x: floor((size.width - icon.size.width) / 2.0), y: floor((size.height - icon.size.height) / 2.0)), size: icon.size))
+        }
     }
     
     let image = UIGraphicsGetImageFromCurrentImageContext()
@@ -161,11 +173,11 @@ private let avatarSize = CGSize(width: 50.0, height: 50.0)
 
 func avatarImage(accountPeerId: Int64?, peer: WidgetDataPeer?, size: CGSize, style: AvatarClipStyle) -> UIImage {
     if let peer = peer, let accountPeerId = accountPeerId, peer.id == accountPeerId {
-        return savedMessagesImage(size: size)!
+        return savedMessagesImage(size: size) ?? UIImage()
     } else if let path = peer?.avatarPath, let image = UIImage(contentsOfFile: path), let roundImage = avatarRoundImage(size: size, source: image, style: style) {
         return roundImage
     } else {
-        return avatarViewLettersImage(size: size, peer: peer, letters: peer?.letters ?? [" "])!
+        return avatarViewLettersImage(size: size, peer: peer, letters: peer?.letters ?? [" "]) ?? UIImage()
     }
 }
 
@@ -181,7 +193,7 @@ private final class AvatarView: UIImageView {
     }
     
     required init?(coder aDecoder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
+        return nil
     }
 }
 
@@ -227,7 +239,7 @@ final class PeerView: UIView {
     }
     
     required init?(coder aDecoder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
+        return nil
     }
     
     func updateLayout(size: CGSize) {
