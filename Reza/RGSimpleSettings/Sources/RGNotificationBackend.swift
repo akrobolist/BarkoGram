@@ -308,7 +308,3 @@ private extension Data {
         self = result
     }
 }
-
-        self = result
-    }
-}
