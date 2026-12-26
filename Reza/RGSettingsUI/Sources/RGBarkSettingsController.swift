@@ -67,7 +67,9 @@ private enum RGBarkEntry: ItemListNodeEntry {
     var tag: ItemListItemTag? { settingsIdentifier.map(RGSettingsItemTag.init) }
 
     func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
-        let arguments = arguments as! RGBarkArguments
+        guard let arguments = arguments as? RGBarkArguments else {
+            return ItemListTextItem(presentationData: presentationData, text: .plain(""), sectionId: 0)
+        }
         switch self {
         case let .header(section, text):
             return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: section)

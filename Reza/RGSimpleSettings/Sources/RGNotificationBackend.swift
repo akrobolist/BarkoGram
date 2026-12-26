@@ -45,25 +45,40 @@ public enum RGNotificationBackend {
     private static var configurationRevision = 0
     private static let maxResponseMessageLength = 4096
 
-    private static var defaults: UserDefaults { rgSharedUserDefaults() ?? .standard }
+    private static var defaults: UserDefaults? {
+        if let shared = rgSharedUserDefaults() { return shared }
+        #if DEBUG
+        return .standard
+        #else
+        return nil
+        #endif
+    }
     public static var hasAppGroupDefaults: Bool { rgSharedUserDefaults() != nil }
+    public private(set) static var lastStorageError: OSStatus?
+
+    private static func markStorageError(_ status: OSStatus?) {
+        stateLock.lock()
+        lastStorageError = status
+        stateLock.unlock()
+    }
 
     public static var backendURL: String {
-        get { defaults.string(forKey: backendURLKey) ?? "" }
+        get { defaults?.string(forKey: backendURLKey) ?? "" }
         set {
-            defaults.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: backendURLKey)
+            defaults?.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: backendURLKey)
             markConfigurationChanged()
         }
     }
 
     public static var barkEnabled: Bool {
-        get { defaults.bool(forKey: barkEnabledKey) }
+        get { defaults?.bool(forKey: barkEnabledKey) ?? false }
         set {
             guard !newValue || hasAppGroupDefaults else {
-                defaults.set(false, forKey: barkEnabledKey)
+                defaults?.set(false, forKey: barkEnabledKey)
+                markStorageError(errSecMissingEntitlement)
                 return
             }
-            defaults.set(newValue, forKey: barkEnabledKey)
+            defaults?.set(newValue, forKey: barkEnabledKey)
             markConfigurationChanged()
         }
     }
@@ -72,10 +87,11 @@ public enum RGNotificationBackend {
         get {
             if let value = keychainValue(account: barkPushURLAccount), !value.isEmpty { return value }
             // One-time migration from the old UserDefaults storage. Do not retain the secret there.
-            let legacy = defaults.string(forKey: barkPushURLKey) ?? ""
+            let legacy = defaults?.string(forKey: barkPushURLKey) ?? ""
             if !legacy.isEmpty {
-                _ = setKeychainValue(legacy, account: barkPushURLAccount)
-                defaults.removeObject(forKey: barkPushURLKey)
+                let status = setKeychainValue(legacy, account: barkPushURLAccount)
+                markStorageError(status == errSecSuccess ? nil : status)
+                if status == errSecSuccess { defaults?.removeObject(forKey: barkPushURLKey) }
             }
             return legacy
         }
@@ -84,9 +100,11 @@ public enum RGNotificationBackend {
             if value.isEmpty {
                 deleteKeychainValue(account: barkPushURLAccount)
             } else {
-                _ = setKeychainValue(value, account: barkPushURLAccount)
+                let status = setKeychainValue(value, account: barkPushURLAccount)
+                markStorageError(status == errSecSuccess ? nil : status)
+                guard status == errSecSuccess else { return }
             }
-            defaults.removeObject(forKey: barkPushURLKey)
+            defaults?.removeObject(forKey: barkPushURLKey)
             markConfigurationChanged()
         }
     }
@@ -98,7 +116,8 @@ public enum RGNotificationBackend {
             if value.isEmpty {
                 deleteKeychainValue(account: registrationTokenAccount)
             } else {
-                _ = setKeychainValue(value, account: registrationTokenAccount)
+                let status = setKeychainValue(value, account: registrationTokenAccount)
+                markStorageError(status == errSecSuccess ? nil : status)
             }
         }
     }
@@ -135,17 +154,17 @@ public enum RGNotificationBackend {
     public static func debugSummary() -> String { "backend=\(backendConfigured()), bark=\(isConfigured()), storage=\(hasAppGroupDefaults)" }
 
     public static func syntheticTokenHex() -> String {
-        if let existing = defaults.string(forKey: syntheticTokenKey), isValidToken(existing) { return existing.lowercased() }
+        if let existing = defaults?.string(forKey: syntheticTokenKey), isValidToken(existing) { return existing.lowercased() }
         var bytes = [UInt8](repeating: 0, count: 32)
         guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else {
-            return String(repeating: "0", count: 64)
+            return ""
         }
         let value = bytes.map { String(format: "%02x", $0) }.joined()
-        defaults.set(value, forKey: syntheticTokenKey)
+        defaults?.set(value, forKey: syntheticTokenKey)
         return value
     }
 
-    public static func syntheticTokenData() -> Data { Data(hex: syntheticTokenHex()) ?? Data(repeating: 0, count: 32) }
+    public static func syntheticTokenData() -> Data { Data(hex: syntheticTokenHex()) ?? Data() }
     public static func syntheticDeviceTokenData() -> Data { syntheticTokenData() }
     public static func deviceTokenForBark() -> String { syntheticTokenHex() }
     public static func syncSyntheticDeviceForBark(sandbox: Bool, completion: ((Result<Void, Error>) -> Void)? = nil) { syncSyntheticDevice(sandbox: sandbox, completion: completion) }
@@ -167,7 +186,7 @@ public enum RGNotificationBackend {
     }
 
     public static func resetBarkConfiguration() {
-        let oldToken = defaults.string(forKey: lastDeviceTokenKey)
+        let oldToken = defaults?.string(forKey: lastDeviceTokenKey)
         if let oldToken, isValidToken(oldToken), normalizedBackendURL() != nil { deleteDevice(tokenHex: oldToken) }
         barkEnabled = false
         barkPushURL = ""
@@ -178,19 +197,19 @@ public enum RGNotificationBackend {
     public static func syncDevice(token: Data, sandbox: Bool, completion: ((Result<Void, Error>) -> Void)? = nil) {
         let tokenHex = token.map { String(format: "%02x", $0) }.joined()
         guard isValidToken(tokenHex) else { completionOnMain(completion, .failure(RGNotificationBackendError.invalidToken)); return }
-        defaults.set(tokenHex, forKey: lastDeviceTokenKey)
+        defaults?.set(tokenHex, forKey: lastDeviceTokenKey)
         syncDevice(tokenHex: tokenHex, sandbox: sandbox, completion: completion)
     }
 
     public static func syncSyntheticDevice(sandbox: Bool, completion: ((Result<Void, Error>) -> Void)? = nil) { syncDevice(tokenHex: syntheticTokenHex(), sandbox: sandbox, completion: completion) }
 
     public static func syncCurrentDevice(sandbox: Bool, completion: ((Result<Void, Error>) -> Void)? = nil) {
-        if let token = defaults.string(forKey: lastDeviceTokenKey), isValidToken(token) { syncDevice(tokenHex: token, sandbox: sandbox, completion: completion) }
+        if let token = defaults?.string(forKey: lastDeviceTokenKey), isValidToken(token) { syncDevice(tokenHex: token, sandbox: sandbox, completion: completion) }
         else { syncSyntheticDevice(sandbox: sandbox, completion: completion) }
     }
 
     public static func disableBark(sandbox: Bool, completion: ((Result<Void, Error>) -> Void)? = nil) {
-        if let token = defaults.string(forKey: lastDeviceTokenKey), isValidToken(token) { syncAPNSTransport(tokenHex: token, sandbox: sandbox, completion: completion) }
+        if let token = defaults?.string(forKey: lastDeviceTokenKey), isValidToken(token) { syncAPNSTransport(tokenHex: token, sandbox: sandbox, completion: completion) }
         else { deleteDevice(tokenHex: syntheticTokenHex(), completion: completion) }
     }
 
