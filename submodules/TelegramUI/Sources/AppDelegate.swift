@@ -2438,10 +2438,30 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         Logger.shared.log("App \(self.episodeId)", "register for notifications: didRegisterForRemoteNotificationsWithDeviceToken (deviceToken: \(hexString(deviceToken)))")
         self.notificationTokenPromise.set(.single(deviceToken))
+        // MARK: BarkoGram — keep the backend transport in sync without requiring a relaunch.
+        if RGNotificationBackend.barkTransportEnabled() {
+            #if DEBUG
+            let sandbox = true
+            #else
+            let sandbox = false
+            #endif
+            RGNotificationBackend.syncDevice(token: deviceToken, sandbox: sandbox)
+        }
     }
     
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
         Logger.shared.log("App \(self.episodeId)", "register for notifications: didFailToRegisterForRemoteNotificationsWithError (error: \(error))")
+        // MARK: BarkoGram — a free re-sign has no aps-environment entitlement. Use a stable
+        // synthetic token so the compatible notification backend can register Bark as transport.
+        if RGNotificationBackend.isBarkReady(), !rgSignatureGrants("aps-environment") {
+            self.notificationTokenPromise.set(.single(RGNotificationBackend.syntheticDeviceTokenData()))
+            #if DEBUG
+            let sandbox = true
+            #else
+            let sandbox = false
+            #endif
+            RGNotificationBackend.syncSyntheticDeviceForBark(sandbox: sandbox)
+        }
     }
     
     func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable : Any], fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {

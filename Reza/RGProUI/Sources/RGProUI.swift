@@ -92,6 +92,7 @@ private enum RGProDisclosureLink: String {
     case chatPreferences
     case revokedMessages
     case diagnostics
+    case barkSettings
 }
 
 private enum RGProToggles: String {
@@ -178,6 +179,7 @@ private func RGProControllerEntries(presentationData: PresentationData, page: RG
 
     entries.append(.header(id: id.count, section: .notifications, text: presentationData.strings.Notifications_Title.uppercased(), badge: nil))
     entries.append(.disclosure(id: id.count, section: .notifications, link: .groupReminders, text: "GroupMembers.Reminders.Title".i18n(lang)))
+    entries.append(.disclosure(id: id.count, section: .notifications, link: .barkSettings, text: presentationData.strings.rgLanguageCode.hasPrefix("ru") ? "Сервер уведомлений" : "Notification Backend"))
     entries.append(.toggle(id: id.count, section: .notifications, settingName: .notificationRecoveryExperiment, value: RGNotificationExperiment.isEnabled, text: "Debug.NotificationExperiment".i18n(lang), enabled: RGSimpleSettings.shared.canSharePreferencesWithExtensions))
     entries.append(.notice(id: id.count, section: .notifications, text: "Debug.NotificationExperiment.Info".i18n(lang)))
     entries.append(.toggle(id: id.count, section: .notifications, settingName: .hideTabBarPermissionWarnings, value: RGSimpleSettings.shared.hideTabBarPermissionWarnings, text: "features.HideTabBarPermissionWarnings".i18n(lang), enabled: true))
@@ -414,6 +416,7 @@ public func rgProController(context: AccountContext, initialSearchQuery: String?
             case .chatPreferences: pushControllerImpl?(rgChatPreferencesController(context: context))
             case .revokedMessages: pushControllerImpl?(rgRevokedMessagesController(context: context))
             case .diagnostics: pushControllerImpl?(rgDiagnosticsController(context: context))
+            case .barkSettings: pushControllerImpl?(rgBarkSettingsController(context: context))
             case .appIcons:
                 pushControllerImpl?(themeSettingsController(context: context, focusOnItemTag: .icon))
             case .appBages:
