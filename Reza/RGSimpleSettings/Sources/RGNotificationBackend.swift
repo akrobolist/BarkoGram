@@ -239,7 +239,7 @@ public enum RGNotificationBackend {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
         request.httpMethod = "POST"
         request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
-        let body: [String: Any] = ["title": "BarkoGram", "body": rgFeatureI18n("Bark.TestSuccess", Locale.current.languageCode ?? "en"), "group": "barkogram", "url": "regram://settings", "level": "active"]
+        let body: [String: Any] = ["title": "BarkoGram", "body": rgFeatureI18n("Bark.TestSuccess", Locale.current.language.languageCode?.identifier ?? "en"), "group": "barkogram", "url": "regram://settings", "level": "active"]
         guard let encoded = try? JSONSerialization.data(withJSONObject: body) else { completionOnMain(Optional(completion), .failure(RGNotificationBackendError.serialization)); return }
         request.httpBody = encoded
         execute(request, attempts: 2) { data, response, error in
