@@ -263,12 +263,15 @@ private final class EmbeddedBroadcastUploadImpl: BroadcastUploadImpl {
         
         let sourceBaseAddress = CVPixelBufferGetBaseAddress(sourcePixelBuffer)
         let outputBaseAddress = CVPixelBufferGetBaseAddress(outputPixelBuffer)
+        guard let sourceBaseAddress, let outputBaseAddress else {
+            return
+        }
         
         if outputBytesPerRow == sourceBytesPerRow {
-            memcpy(outputBaseAddress!, sourceBaseAddress!, height * outputBytesPerRow)
+            memcpy(outputBaseAddress, sourceBaseAddress, height * outputBytesPerRow)
         } else {
             for y in 0 ..< height {
-                memcpy(outputBaseAddress!.advanced(by: y * outputBytesPerRow), sourceBaseAddress!.advanced(by: y * sourceBytesPerRow), min(sourceBytesPerRow, outputBytesPerRow))
+                memcpy(outputBaseAddress.advanced(by: y * outputBytesPerRow), sourceBaseAddress.advanced(by: y * sourceBytesPerRow), min(sourceBytesPerRow, outputBytesPerRow))
             }
         }
         
@@ -409,8 +412,11 @@ private func sampleBufferFromPixelBuffer(pixelBuffer: CVPixelBuffer) -> CMSample
         return nil
     }
 
-    let attachments: NSArray = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: true)! as NSArray
-    let dict: NSMutableDictionary = attachments[0] as! NSMutableDictionary
+    guard let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: true) as? NSArray,
+          attachments.count > 0,
+          let dict = attachments[0] as? NSMutableDictionary else {
+        return sampleBuffer
+    }
     dict[kCMSampleAttachmentKey_DisplayImmediately as NSString] = true as NSNumber
 
     return sampleBuffer

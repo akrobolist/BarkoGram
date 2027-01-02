@@ -1,4 +1,4 @@
-load("@build_bazel_rules_swift//swift:swift.bzl", "swift_library")
+load("@build_bazel_rules_swift//swift:swift.bzl", "swift_library", "swift_test")
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 
 bool_flag(
@@ -27,8 +27,26 @@ swift_library(
     deps = [
         "//Reza/RGAppGroupIdentifier:RGAppGroupIdentifier",
         "//Reza/RGLogging:RGLogging",
+        "//Reza/RGStrings:RGStrings",
     ],
     visibility = [
         "//visibility:public",
+    ],
+)
+
+# Host-only tests for the Bark transport's URL and validation policy. These tests deliberately
+# exercise only synchronous guards and never contact a backend or Bark server.
+swift_test(
+    name = "RGNotificationBackendTests",
+    srcs = [
+        "Tests/RGNotificationBackendTests.swift",
+    ],
+    copts = [
+        "-warnings-as-errors",
+    ],
+    deps = [
+        ":RGSimpleSettings",
+        "//Reza/RGAppGroupIdentifier:RGAppGroupIdentifier",
+        "//Reza/RGStrings:RGStrings",
     ],
 )

@@ -67,7 +67,9 @@ private enum RGBarkEntry: ItemListNodeEntry {
     var tag: ItemListItemTag? { settingsIdentifier.map(RGSettingsItemTag.init) }
 
     func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
-        let arguments = arguments as! RGBarkArguments
+        guard let arguments = arguments as? RGBarkArguments else {
+            return ItemListTextItem(presentationData: presentationData, text: .plain(""), sectionId: 0)
+        }
         switch self {
         case let .header(section, text):
             return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: section)
@@ -84,23 +86,29 @@ private enum RGBarkEntry: ItemListNodeEntry {
 }
 
 private struct RGBarkLabels {
-    let russian: Bool
-    var title: String { russian ? "Сервер уведомлений" : "Notification Backend" }
-    var backendURL: String { russian ? "URL сервера уведомлений" : "Notification Backend URL" }
-    var backendPlaceholder: String { "https://notifications.example.com" }
-    var token: String { russian ? "Токен регистрации" : "Registration Token" }
-    var tokenPlaceholder: String { russian ? "Необязательно" : "Optional" }
-    var bark: String { russian ? "Доставка через Bark" : "Bark Delivery" }
-    var barkURL: String { russian ? "Bark Push URL" : "Bark Push URL" }
-    var barkPlaceholder: String { "https://api.day.app/your-device-key" }
-    var testBackend: String { russian ? "Проверить сервер" : "Test Backend Connection" }
-    var testBark: String { russian ? "Отправить тестовое уведомление" : "Send Test Bark Notification" }
-    var footer: String { russian ? "Укажите URL совместимого сервера уведомлений Telegram. Registration Token нужен только если на сервере задан REGISTRATION_SECRET. Bark Push URL берётся из приложения Bark; это ключ доступа, не публикуйте его. Текст уведомлений передаётся через выбранный сервер." : "Enter the URL of a compatible Telegram notification backend. Registration Token is required only when the server uses REGISTRATION_SECRET. Get the Bark Push URL from the Bark app; treat it like a password. Notification text is sent through the selected server." }
-    var barkFooter: String { russian ? "Bark работает как транспорт доставки: сервер уведомлений регистрирует устройство и пересылает события в Bark. Для полноценной доставки нужен настроенный backend." : "Bark is a delivery transport: the notification backend registers this device and forwards events to Bark. A configured backend is required for full delivery." }
+    let language: String
+    init(language: String) { self.language = language }
+    var title: String { rgFeatureI18n("Bark.Title", language) }
+    var backendURL: String { rgFeatureI18n("Bark.BackendURL", language) }
+    var backendPlaceholder: String { rgFeatureI18n("Bark.BackendURL.Placeholder", language) }
+    var token: String { rgFeatureI18n("Bark.RegistrationToken", language) }
+    var tokenPlaceholder: String { rgFeatureI18n("Bark.RegistrationToken.Placeholder", language) }
+    var bark: String { rgFeatureI18n("Bark.Delivery", language) }
+    var barkURL: String { rgFeatureI18n("Bark.PushURL", language) }
+    var barkPlaceholder: String { rgFeatureI18n("Bark.PushURL.Placeholder", language) }
+    var testBackend: String { rgFeatureI18n("Bark.TestBackend", language) }
+    var testBark: String { rgFeatureI18n("Bark.TestPush", language) }
+    var footer: String { rgFeatureI18n("Bark.Footer", language) }
+    var barkFooter: String { rgFeatureI18n("Bark.DeliveryFooter", language) }
+    var testSuccess: String { rgFeatureI18n("Bark.TestSuccess", language) }
+}
+
+private func rgBarkLanguage(_ presentationData: PresentationData) -> String {
+    presentationData.strings.rgLanguageCode
 }
 
 private func rgBarkEntries(presentationData: PresentationData, testing: RGBarkTestState) -> [RGBarkEntry] {
-    let labels = RGBarkLabels(russian: presentationData.strings.rgLanguageCode.hasPrefix("ru"))
+    let labels = RGBarkLabels(language: rgBarkLanguage(presentationData))
     return [
         .header(0, labels.title),
         .input(.backendURL, labels.backendURL, RGNotificationBackend.backendURL, labels.backendPlaceholder, false),
@@ -125,7 +133,8 @@ public func rgBarkSettingsController(context: AccountContext, focusSetting: Stri
     let bump: () -> Void = { updateValue += 1; updatePromise.set(updateValue) }
     let presentResult: (String) -> Void = { text in
         let data = context.sharedContext.currentPresentationData.with { $0 }
-        presentControllerImpl?(textAlertController(context: context, title: RGBarkLabels(russian: data.strings.rgLanguageCode.hasPrefix("ru")).title, text: text, actions: [TextAlertAction(type: .defaultAction, title: data.strings.Common_OK, action: {})]))
+        let language = data.strings.rgLanguageCode
+        presentControllerImpl?(textAlertController(context: context, title: RGBarkLabels(language: language).title, text: text, actions: [TextAlertAction(type: .defaultAction, title: data.strings.Common_OK, action: {})]))
     }
     let arguments = RGBarkArguments(inputUpdated: { field, value in
         switch field {
@@ -169,18 +178,30 @@ public func rgBarkSettingsController(context: AccountContext, focusSetting: Stri
         testing = .backend; bump()
         RGNotificationBackend.testBackend { result in
             testing = .none; bump()
-            switch result { case .success(let text): presentResult(text.isEmpty ? "OK" : text); case .failure(let error): presentResult(error.localizedDescription) }
+            switch result {
+            case .success(let text): presentResult(text.isEmpty ? "OK" : text)
+            case .failure(let error):
+                let language = context.sharedContext.currentPresentationData.with { $0 }.strings.rgLanguageCode
+                presentResult((error as? RGNotificationBackendError)?.localizedDescription(language: language) ?? error.localizedDescription)
+            }
         }
     }, testBark: {
         testing = .bark; bump()
         RGNotificationBackend.testBark { result in
             testing = .none; bump()
-            switch result { case .success: presentResult("Bark delivery works."); case .failure(let error): presentResult(error.localizedDescription) }
+            switch result {
+            case .success:
+                let language = context.sharedContext.currentPresentationData.with { $0 }.strings.rgLanguageCode
+                presentResult(RGBarkLabels(language: language).testSuccess)
+            case .failure(let error):
+                let language = context.sharedContext.currentPresentationData.with { $0 }.strings.rgLanguageCode
+                presentResult((error as? RGNotificationBackendError)?.localizedDescription(language: language) ?? error.localizedDescription)
+            }
         }
     })
     let signal = combineLatest(queue: .mainQueue(), context.sharedContext.presentationData, updatePromise.get())
     |> map { presentationData, _ -> (ItemListControllerState, (ItemListNodeState, Any)) in
-        let labels = RGBarkLabels(russian: presentationData.strings.rgLanguageCode.hasPrefix("ru"))
+        let labels = RGBarkLabels(language: presentationData.strings.rgLanguageCode)
         let entries = rgBarkEntries(presentationData: presentationData, testing: testing)
         let state = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(labels.title), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
         let list = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, initialScrollToItem: nil, animateChanges: false)

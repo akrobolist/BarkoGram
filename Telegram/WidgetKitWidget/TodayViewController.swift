@@ -74,17 +74,24 @@ private func getCommonTimeline(friends: [Friend]?, in context: TimelineProviderC
     }
     
     let currentDate = Date()
-    let entryDate = Calendar.current.date(byAdding: .hour, value: 0, to: currentDate)!
+    let entryDate = currentDate
     
-    guard let appBundleIdentifier = Bundle.main.bundleIdentifier, let lastDotRange = appBundleIdentifier.range(of: ".", options: [.backwards]) else {
+    guard let appBundleIdentifier = Bundle.main.bundleIdentifier else {
         completion(Timeline(entries: [SimpleEntry(date: entryDate, contents: .recent)], policy: .atEnd))
         return
     }
-    
-    let baseAppBundleId = String(appBundleIdentifier[..<lastDotRange.lowerBound])
+    let baseAppBundleId: String
+    if let lastDotRange = appBundleIdentifier.range(of: ".", options: [.backwards]) {
+        baseAppBundleId = String(appBundleIdentifier[..<lastDotRange.lowerBound])
+    } else {
+        baseAppBundleId = appBundleIdentifier
+    }
     
     let appGroupName = rgAppGroupIdentifier()
-    try! PasscodeEnvironment.shared.configure(PasscodeConfiguration(appGroupIdentifier: appGroupName, processRole: .appExtension))
+    guard (try? PasscodeEnvironment.shared.configure(PasscodeConfiguration(appGroupIdentifier: appGroupName, processRole: .appExtension))) != nil else {
+        completion(Timeline(entries: [SimpleEntry(date: entryDate, contents: .recent)], policy: .atEnd))
+        return
+    }
     let maybeAppGroupUrl = rgDataContainerURL()
     
     guard let appGroupUrl = maybeAppGroupUrl else {
@@ -104,7 +111,12 @@ private func getCommonTimeline(friends: [Friend]?, in context: TimelineProviderC
     initializeAccountManagement()
     
     let deviceSpecificEncryptionParameters = BuildConfig.deviceSpecificEncryptionParameters(rootPath, baseAppBundleId: baseAppBundleId)
-    let encryptionParameters = EngineValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: EngineValueBoxEncryptionParameters.Key(data: deviceSpecificEncryptionParameters.key)!, salt: EngineValueBoxEncryptionParameters.Salt(data: deviceSpecificEncryptionParameters.salt)!)
+    guard let encryptionKey = EngineValueBoxEncryptionParameters.Key(data: deviceSpecificEncryptionParameters.key),
+          let encryptionSalt = EngineValueBoxEncryptionParameters.Salt(data: deviceSpecificEncryptionParameters.salt) else {
+        completion(Timeline(entries: [SimpleEntry(date: entryDate, contents: .recent)], policy: .atEnd))
+        return
+    }
+    let encryptionParameters = EngineValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: encryptionKey, salt: encryptionSalt)
     
     var itemsByAccount: [Int64: [(Int64, Friend)]] = [:]
     var itemOrder: [(Int64, Int64)] = []
@@ -578,9 +590,12 @@ struct WidgetView: View {
         
         let url: URL
         if let peers = peers {
-            url = URL(string: linkForPeer(accountId: peers.peers[index].accountId, id: peers.peers[index].peer.id))!
+            guard index >= 0, index < peers.peers.count else {
+                return AnyView(EmptyView())
+            }
+            url = URL(string: linkForPeer(accountId: peers.peers[index].accountId, id: peers.peers[index].peer.id)) ?? URL(fileURLWithPath: "/")
         } else {
-            url = URL(string: "\(buildConfig.appSpecificUrlScheme)://")!
+            url = URL(string: "\(buildConfig.appSpecificUrlScheme)://") ?? URL(fileURLWithPath: "/")
         }
         
         let content: ChatContent
@@ -819,7 +834,11 @@ struct AvatarsWidgetView: View {
         }
         
         if let peers = peers {
-            return AnyView(Link(destination: URL(string: linkForPeer(accountId: peers.peers[index].accountId, id: peers.peers[index].peer.id))!, label: {
+            guard index >= 0, index < peers.peers.count,
+                  let peerURL = URL(string: linkForPeer(accountId: peers.peers[index].accountId, id: peers.peers[index].peer.id)) else {
+                return AnyView(Circle().aspectRatio(1.0, contentMode: .fit).foregroundColor(getPlaceholderColor()))
+            }
+            return AnyView(Link(destination: peerURL, label: {
                 GeometryReader(content: { geometry in
                     AvatarItemView(peer: peers.peers[index], itemSize: geometry.size.height, placeholderColor: getPlaceholderColor())
                 })
@@ -859,11 +878,13 @@ struct AvatarsWidgetView: View {
 }
 
 private let buildConfig: BuildConfig = {
-    let appBundleIdentifier = Bundle.main.bundleIdentifier!
-    guard let lastDotRange = appBundleIdentifier.range(of: ".", options: [.backwards]) else {
-        preconditionFailure()
+    let appBundleIdentifier = Bundle.main.bundleIdentifier ?? "org.telegram.Telegram-iOS.Widget"
+    let baseAppBundleId: String
+    if let lastDotRange = appBundleIdentifier.range(of: ".", options: [.backwards]) {
+        baseAppBundleId = String(appBundleIdentifier[..<lastDotRange.lowerBound])
+    } else {
+        baseAppBundleId = appBundleIdentifier
     }
-    let baseAppBundleId = String(appBundleIdentifier[..<lastDotRange.lowerBound])
     
     let buildConfig = BuildConfig(baseAppBundleId: baseAppBundleId)
     return buildConfig
@@ -938,8 +959,6 @@ struct AllWidgetsEntryPoint {
     static func main() {
         if #available(iOS 14.0, *) {
             AllWidgets.main()
-        } else {
-            preconditionFailure()
         }
     }
 }
@@ -959,7 +978,7 @@ struct AllWidgets: WidgetBundle {
 @main
 class MyApp {
     static func main() {
-        preconditionFailure("Not supported")
+        // WidgetKit is unavailable on this architecture; keep the entry point inert.
     }
 }
 

@@ -15,7 +15,7 @@ class NotificationViewController: UIViewController, UNNotificationContentExtensi
         super.viewDidLoad()
         
         if self.impl == nil {
-            let appBundleIdentifier = Bundle.main.bundleIdentifier!
+            let appBundleIdentifier = Bundle.main.bundleIdentifier ?? "org.telegram.Telegram-iOS.NotificationContent"
             guard let lastDotRange = appBundleIdentifier.range(of: ".", options: [.backwards]) else {
                 return
             }
@@ -27,7 +27,9 @@ class NotificationViewController: UIViewController, UNNotificationContentExtensi
             let languagesCategory = "ios"
             
             let appGroupName = rgAppGroupIdentifier()
-            try! PasscodeEnvironment.shared.configure(PasscodeConfiguration(appGroupIdentifier: appGroupName, processRole: .appExtension))
+            guard (try? PasscodeEnvironment.shared.configure(PasscodeConfiguration(appGroupIdentifier: appGroupName, processRole: .appExtension))) != nil else {
+                return
+            }
             let maybeAppGroupUrl = rgDataContainerURL()
             
             guard let appGroupUrl = maybeAppGroupUrl else {

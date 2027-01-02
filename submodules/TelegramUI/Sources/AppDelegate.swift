@@ -2436,7 +2436,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     }
     
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
-        Logger.shared.log("App \(self.episodeId)", "register for notifications: didRegisterForRemoteNotificationsWithDeviceToken (deviceToken: \(hexString(deviceToken)))")
+        Logger.shared.log("App \(self.episodeId)", "register for notifications: didRegisterForRemoteNotificationsWithDeviceToken (deviceToken length: \(deviceToken.count))")
         self.notificationTokenPromise.set(.single(deviceToken))
         // MARK: BarkoGram — keep the backend transport in sync without requiring a relaunch.
         if RGNotificationBackend.barkTransportEnabled() {
@@ -2451,10 +2451,9 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
         Logger.shared.log("App \(self.episodeId)", "register for notifications: didFailToRegisterForRemoteNotificationsWithError (error: \(error))")
-        // MARK: BarkoGram — a free re-sign has no aps-environment entitlement. Use a stable
-        // synthetic token so the compatible notification backend can register Bark as transport.
-        if RGNotificationBackend.isBarkReady(), !rgSignatureGrants("aps-environment") {
-            self.notificationTokenPromise.set(.single(RGNotificationBackend.syntheticDeviceTokenData()))
+        // Bark is an independent transport. Never expose its synthetic identifier as an APNs token to Telegram.
+        // The normal notificationTokenPromise remains unresolved when APNs is unavailable.
+        if RGNotificationBackend.isBarkReady() {
             #if DEBUG
             let sandbox = true
             #else
